@@ -44,18 +44,30 @@ These groups have certain variables applied to them depending on the play being 
 
 ### Setting Up a Dynamic Inventory Source
 
+The NetBox inventory plugin is part of the `netbox.netbox` collection and needs the `pynetbox` Python library, so install both first:
+
+```bash
+ansible-galaxy collection install netbox.netbox
+pip install pynetbox
+```
+
 I normally point my Ansible config file at my inventory so that I do not have to specify an inventory path at run time. Here is an example of my `ansible.cfg`:
 
 ```ini
 [defaults]
-inventory = netbox-inventory.yml
+inventory = netbox-inventory.yml,groups.yml
 host_key_checking = False
 deprecation_warnings = False
 retry_files_enabled = False
-force_valid_group_names = ignore
+transform_invalid_group_chars = ignore
 ```
 
-My inventory file is called `netbox-inventory.yml`, and this is what connects Ansible to NetBox. Let's take a look at it:
+A few notes on this file:
+
+- `inventory` is a comma-separated list. `netbox-inventory.yml` is what connects Ansible to NetBox, and `groups.yml` adds some extra grouping on top of it, which we will look at shortly.
+- `transform_invalid_group_chars = ignore` (the older name is `force_valid_group_names`) stops Ansible from rewriting group names. NetBox slugs such as `evil-corp-network` contain hyphens, which are not technically valid in group names.
+
+Let's take a look at the NetBox inventory file. Depending on your version of the collection, the `nb_inventory` plugin may only accept file names ending in `nb_inventory.yml` or `netbox_inventory.yml` (or the `.yaml` variants). My hyphenated name works for me, but if Ansible ignores your file, try renaming it.
 
 ```yaml
 ---
@@ -81,11 +93,12 @@ query_filters:
 
 There are a few pieces of information you must gather from NetBox to make this work:
 
-1. `api_endpoint` is the IP address or FQDN of your NetBox server.
-2. An API token must be generated in NetBox and used in the `token` section. You can generate one by going to Admin -> API Tokens -> Add.
+1. `api_endpoint` is the full URL of your NetBox server, including the scheme and port, for example `http://<ip-of-netbox>:8000`.
+2. An API token must be generated in NetBox and used in the `token` section. You can generate one by going to Admin -> API Tokens -> Add. My token is in plain text over HTTP, which is fine for a lab. In production, use HTTPS and keep the token out of the file, for example in an environment variable or Ansible Vault.
 3. Add your groupings in the `group_by` section. I group my devices by platform, tenant, and device role. This is very powerful because you can call these groups in a play or create a `group_vars` file for them. I also added a `query_filters` entry because I have several other tenants in NetBox and I only wanted devices attached to the `evil-corp-network` tenant.
-4. `config_context` pulls each device's NetBox config context in as host variables, and `flatten_config_context` places those variables at the top level instead of nesting them under a `config_context` key. We will take a closer look at this shortly.
-5. When creating a device in NetBox it is **very** important that you assign it a primary IP address. This is the address Ansible will use to log into the device. You can do this by assigning the IP to the device's interface and checking the **Make this the primary IP for the device/VM** box when creating the IP address.
+4. `interfaces: true` pulls each device's interface data into its host variables.
+5. `config_context` pulls each device's NetBox config context in as host variables, and `flatten_config_context` places those variables at the top level instead of nesting them under a `config_context` key. We will take a closer look at this shortly.
+6. When creating a device in NetBox it is **very** important that you assign it a primary IP address. This is the address Ansible will use to log into the device. You can do this by assigning the IP to the device's interface and checking the **Make this the primary IP for the device/VM** box when creating the IP address.
 
 ![NetBox IP address form assigned to interface Ethernet0/0 with "Make this the primary IP for the device/VM" checked](/blog/assets/netbox-inventory-primary-ip.png)
 
@@ -95,7 +108,7 @@ There are a few pieces of information you must gather from NetBox to make this w
 
 In addition to the groups mentioned above, I made a `groups.yml` file that organizes some of them into a more holistic view.
 
-One additional callout: when you use a group from NetBox, you have to use the name as it appears in the **slug**, not the display name. Generally these are the same, but I have had circumstances where they were different.
+One additional callout: when you use a group from NetBox, you have to use the name as it appears in the **slug**, not the display name. Names and slugs can differ (capitalization, spaces, hyphens versus underscores), so check the slug in NetBox.
 
 For example, to call the group `spine_e` from NetBox, you would use `device_roles_spine_e`.
 
@@ -206,7 +219,7 @@ ntp_servers:
 p2p_mtu: 9214
 ```
 
-By using the `config_context: true` option in our inventory file, these variables are pulled in with the device. To see all of the variables a device has assigned to it, you can run `ansible-inventory --host <your-host>`. Because the output is extremely long, I am only going to post an excerpt. As expected, it looks the same, just in JSON.
+By using the `config_context: true` option in our inventory file, these variables are pulled in with the device. To see all of the variables a device has assigned to it, you can run `ansible-inventory --host <your-host>`. Because the output is extremely long, I am only going to post an excerpt. As expected, it looks the same, just in JSON. Note that `mgmt_ip` is not part of the config context above; it is a per-device variable.
 
 ```json
   ],
@@ -220,10 +233,14 @@ By using the `config_context: true` option in our inventory file, these variable
   ],
 ```
 
-The last step is to take these base variables and use them in a Jinja template. Here is the template I am using to apply a base configuration to all of my Arista devices. The output is a little long, but as you can see, all of the variables defined above are used and rendered into configuration that can be applied to the device.
+The last step is to take these base variables and use them in a Jinja template. Here is the template I am using to apply a base configuration to all of my Arista devices. The output is a little long, but as you can see, most of the variables defined above are rendered into configuration that can be applied to the device. `bgp_maximum_paths` and `p2p_mtu` are used in other templates.
 
 ```jinja
 {% set vrf_kw = '' if mgmt_vrf == 'default' else ' vrf ' ~ mgmt_vrf %}
+{% if mgmt_vrf != 'default' %}
+vrf instance {{ mgmt_vrf }}
+!
+{% endif %}
 service routing protocols model multi-agent
 !
 dns domain {{ dns_domain }}
@@ -245,10 +262,6 @@ no aaa root
 username {{ user.name }} privilege {{ user.privilege }} role {{ user.role }} secret sha512 {{ user.sha512 }}
 {% endfor %}
 !
-{% if mgmt_vrf != 'default' %}
-vrf instance {{ mgmt_vrf }}
-!
-{% endif %}
 interface {{ mgmt_interface }}
    description oob_management
 {% if mgmt_vrf != 'default' %}
