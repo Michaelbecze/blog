@@ -1,5 +1,5 @@
 ---
-title: "Using NetBox as a Dynamic Inventory"
+title: "Using NetBox as a Dynamic Inventory fo Ansible"
 date: 2026-11-13
 tags: ["Ansible", "NetBox", "Automation"]
 description: "How to use NetBox as a source of truth for Ansible by building the inventory dynamically at run time, including grouping, config context, and a Jinja base config template."
