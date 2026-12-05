@@ -1,8 +1,13 @@
-# Running Cisco Nexus Dashboard 3.2.2 on Proxmox
+---
+title: "Running Cisco Nexus Dashboard 3.2.2 on Proxmox"
+date: 2026-12-04
+tags: ["Cisco", "Nexus Dashboard", "Proxmox", "Homelab"]
+description: "How to run Cisco Nexus Dashboard 3.2.2m as a single node VM on Proxmox, including the PCI slot fix that gets the mgmt0 and fabric0 NICs and the management bond working."
+---
 
 I wanted Cisco Nexus Dashboard (ND) in my lab, and my hypervisor is Proxmox. Cisco supports ND on VMware ESXi and supported KVM environments, not Proxmox, so there is no official procedure. This post covers how I got ND 3.2.2m running as a single node VM.
 
-## The Problem
+### The Problem
 
 ND boots and takes its management IP, but the management bond comes up with no members. `bond1` shows NO-CARRIER, the NICs keep their default Linux names, such as `enp6s18`, instead of `mgmt0` and `fabric0`, and nothing on the console tells you why.
 
@@ -12,7 +17,7 @@ I tried to fix this from inside the appliance first, with a udev rule written fr
 
 The fix belongs on the Proxmox side. Use the `pc` (i440fx) machine type and define both NICs as raw QEMU args at addresses `0x3` and `0x4`. That matches ND's built-in rules, and nothing inside the appliance has to change. The PCI-slot approach comes from [a community build guide on GitHub](https://github.com/adarshanegithub/nexus-dashboard-proxmox), which credits a Cisco Community thread. A [write-up on ipnet.xyz](https://ipnet.xyz/2026/01/installing-cisco-nexus-dashboard-on-proxmox/) renames the NICs from rescue mode instead. It was written for ND 4.1.1g, and the same kind of rename did not survive a reboot for me on 3.2.2m.
 
-## Step 1: Before You Start
+### Step 1: Before You Start
 
 Here is what I had in place before touching the VM:
 
@@ -22,7 +27,7 @@ Here is what I had in place before touching the VM:
 - **Bridges:** one for management and one for data. The examples use `vmbr0` and `vmbr1`.
 - **IP plan:** a management IP, mask and gateway; three more unused management IPs in the same subnet for the persistent IPs; a data IP on a separate subnet; two data persistent IPs; and NTP and DNS servers reachable by IP address.
 
-## Step 2: Create the VM and Import the Boot Disk
+### Step 2: Create the VM and Import the Boot Disk
 
 Start by setting a few variables. The rest of the commands use them, so set them again if you open a new shell.
 
@@ -64,7 +69,7 @@ A few notes on this config:
 - Let the import finish and return to the prompt on its own, and don't press Ctrl+C. A pause at 100% is normal while the disk flushes. A long hang usually means the thin pool is full.
 - The 500 GB data disk is thin-provisioned, so it can exceed the pool size, but ND will eventually write a lot to it. Keep an eye on `lvs` as the cluster forms.
 
-## Step 3: Add the NICs at PCI Slots 0x3 and 0x4
+### Step 3: Add the NICs at PCI Slots 0x3 and 0x4
 
 This is the step that fixes the problem. Instead of letting Proxmox create the NICs, I define them as raw QEMU arguments at the two addresses ND expects.
 
@@ -110,7 +115,7 @@ A few notes on this config:
 - Address `0x3` becomes `mgmt0` (management) and `0x4` becomes `fabric0` (data).
 - These NICs aren't managed by Proxmox, so they don't show up on the VM's Hardware tab. Use the host commands above to see which bridge each one is on.
 
-## Step 4: First Boot and Console Setup
+### Step 4: First Boot and Console Setup
 
 On the Proxmox host, open the serial console with `qm terminal $VMID` and exit with Ctrl+O. The Proxmox web console works too. First boot takes 10+ minutes with long idle stretches, so don't interrupt it.
 
@@ -132,7 +137,7 @@ I want to see `mgmt0` and `fabric0` instead of `enp...` names, with `bond1` show
 
 The `rescue-user` shell is restricted. It has no `sudo` and no `journalctl`, and it doesn't show the real root filesystem, so don't expect to troubleshoot much from there.
 
-## Step 5: Web Bootstrap
+### Step 5: Web Bootstrap
 
 This step comes from the community guide, not from my own build, so check it against what your wizard shows. Log in at `https://<management-ip>` as `admin` with the console password. Here are the settings it calls for:
 
@@ -153,7 +158,7 @@ A few notes on the bootstrap:
 - If your switches sit on a different subnet from management, add that subnet under **Cluster Configuration > Routes > Management Network Routes**.
 - Watch the thin pool while the cluster forms. Past about 90% `Data%`, free space or move the ND data disk to other storage.
 
-## Troubleshooting
+### Troubleshooting
 
 These are the problems I ran into, or that the guides call out:
 
@@ -163,11 +168,13 @@ These are the problems I ran into, or that the guides call out:
 - **Disk name mismatch:** after an import, use the `unusedN` name that `qm config` shows when attaching the disk.
 - **Starting over:** `qm stop $VMID`, then `qm destroy $VMID --purge`, and repeat from Step 2. Keep the qcow2 until the build is done.
 
-## Wrapping Up
+### Wrapping Up
 
 That is everything it took to get the NICs and the management bond working for ND on Proxmox. The VM-level fix is the important part. Everything else is a normal KVM deployment. Let me know if you run into something I missed.
 
-## Sources
+![Nexus Dashboard Fabric Controller inventory showing two spines and two leaf switches in the DC-KAZOO fabric, all in Normal mode and In-Sync](/blog/assets/nexus-dashboard-proxmox-inventory.png)
+
+### Sources
 
 - [nexus-dashboard-proxmox build guide (GitHub)](https://github.com/adarshanegithub/nexus-dashboard-proxmox): the PCI-slot approach, the three persistent IPs, and the bootstrap settings.
 - [Installing Cisco Nexus Dashboard on Proxmox (ipnet.xyz)](https://ipnet.xyz/2026/01/installing-cisco-nexus-dashboard-on-proxmox/): the rescue-mode rename approach, written for ND 4.1.1g.
