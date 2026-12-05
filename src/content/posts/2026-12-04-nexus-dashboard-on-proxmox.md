@@ -2,6 +2,7 @@
 title: "Running Cisco Nexus Dashboard 3.2.2 on Proxmox"
 date: 2026-12-04
 tags: ["Cisco", "Nexus Dashboard", "Proxmox", "Homelab"]
+image: "assets/nexus-dashboard-proxmox-login.png"
 description: "How to run Cisco Nexus Dashboard 3.2.2m as a single node VM on Proxmox, including the PCI slot fix that gets the mgmt0 and fabric0 NICs and the management bond working."
 ---
 

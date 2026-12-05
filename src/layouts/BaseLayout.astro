@@ -5,16 +5,23 @@ interface Props {
   title: string;
   description?: string;
   hasMermaid?: boolean;
+  image?: string;
+  type?: 'website' | 'article';
 }
 
 const {
   title,
   description = 'A technical blog on routing decisions, packet flow, and how data moves through real networks.',
   hasMermaid = false,
+  image,
+  type = 'website',
 } = Astro.props;
 
 const base = import.meta.env.BASE_URL;
 const siteTitle = 'The Forwarding Table';
+const fullTitle = title === siteTitle ? title : `${title} | ${siteTitle}`;
+const imageUrl = image ? new URL(`${base}${image.replace(/^\//, '')}`, Astro.site).href : undefined;
+const pageUrl = new URL(Astro.url.pathname, Astro.site).href;
 ---
 <!DOCTYPE html>
 <html lang="en">
@@ -22,7 +29,14 @@ const siteTitle = 'The Forwarding Table';
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content={description} />
-    <title>{title === siteTitle ? title : `${title} | ${siteTitle}`}</title>
+    <title>{fullTitle}</title>
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content={type} />
+    <meta property="og:url" content={pageUrl} />
+    <meta property="og:site_name" content={siteTitle} />
+    {imageUrl && <meta property="og:image" content={imageUrl} />}
+    {imageUrl && <meta name="twitter:card" content="summary_large_image" />}
     <link rel="icon" type="image/svg+xml" href={`${base}favicon.svg`} />
     {hasMermaid && (
       <script type="module">

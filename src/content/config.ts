@@ -8,6 +8,7 @@ const posts = defineCollection({
     description: z.string().optional(),
     tags: z.array(z.string()).default([]),
     hasMermaid: z.boolean().optional(),
+    image: z.string().optional(),
   }),
 });
 
