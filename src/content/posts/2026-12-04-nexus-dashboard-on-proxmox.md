@@ -5,7 +5,7 @@ tags: ["Cisco", "Nexus Dashboard", "Proxmox", "Homelab"]
 description: "How to run Cisco Nexus Dashboard 3.2.2m as a single node VM on Proxmox, including the PCI slot fix that gets the mgmt0 and fabric0 NICs and the management bond working."
 ---
 
-I am starting to working on some DC automation and wanted Cisco Nexus Dashboard (ND) in my lab, but my hypervisor is Proxmox. Cisco supports ND on VMware ESXi and supported KVM environments, not Proxmox, so there is no official procedure. This post covers how I got ND 3.2.2m running as a single node VM.
+I am starting to work on some DC automation and wanted Cisco Nexus Dashboard (ND) in my lab, but my hypervisor is Proxmox. Cisco supports ND on VMware ESXi and supported KVM environments, not Proxmox, so there is no official procedure. This post covers how I got ND 3.2.2m running as a single node VM.
 
 ### The Problem
 
@@ -15,7 +15,7 @@ ND names its NICs with udev rules that match PCI addresses. For a virtio NIC, 00
 
 I tried to fix this from inside the appliance first, with a udev rule written from rescue mode. The rule worked in a test, but the file was gone after a reboot. The root filesystem looks like an overlay that is rebuilt on every boot, so anything added under /etc doesn't survive.
 
-I was able to find the fix on the proxmox side after reading a couple article (see below). I Used the pc (i440fx) machine type and define both NICs as raw QEMU args at addresses 0x3 and `0x4. That matches ND's built-in rules, and nothing inside the appliance has to change. The PCI-slot approach comes from [a community build guide on GitHub](https://github.com/adarshanegithub/nexus-dashboard-proxmox), which credits a Cisco Community thread. A [write-up on ipnet.xyz](https://ipnet.xyz/2026/01/installing-cisco-nexus-dashboard-on-proxmox/) renames the NICs from rescue mode instead. It was written for ND 4.1.1g, and the same kind of rename did not survive a reboot for me on 3.2.2m.
+I was able to find the fix on the Proxmox side after reading a couple of articles (see below). I used the `pc` (i440fx) machine type and defined both NICs as raw QEMU args at addresses `0x3` and `0x4`. That matches ND's built-in rules, and nothing inside the appliance has to change. The PCI-slot approach comes from [a community build guide on GitHub](https://github.com/adarshanegithub/nexus-dashboard-proxmox), which credits a Cisco Community thread. A [write-up on ipnet.xyz](https://ipnet.xyz/2026/01/installing-cisco-nexus-dashboard-on-proxmox/) renames the NICs from rescue mode instead. It was written for ND 4.1.1g, and the same kind of rename did not survive a reboot for me on 3.2.2m.
 
 ### Step 1: Before You Start
 
@@ -29,7 +29,7 @@ Here is what I had in place before touching the VM:
 
 ### Step 2: Create the VM and Import the Boot Disk
 
-Start by setting a few variables. The rest of the commands use them, you please inset these vars in the commands below as needed.
+Start by setting a few variables. The rest of the commands use them, you can insert these vars in the commands below as needed or set them as Vars in the shell.
 
 ```
 VMID=200                                  # any free VM ID in Proxmox
@@ -130,12 +130,12 @@ I want to see `mgmt0` and `fabric0` instead of `enp...` names, with `bond1` show
 
 ### Step 5: Web Bootstrap
 
- Log in to the web at `https://<management-ip>` as `admin` with the console password. You can now begin the inital setup of the dashboard. 
+Log in to the web at `https://<management-ip>` as `admin` with the console password. You can now begin the initial setup of the dashboard.
 
 
 ### Wrapping Up
 
-That is everything it took to get the NICs and the management bond working for ND on Proxmox. I am able to login to the dashboard and onboard some switches to a fabric.
+That is everything it took to get the NICs and the management bond working for ND on Proxmox. I am able to log in to the dashboard and onboard some switches to a fabric.
 
 ![Nexus Dashboard Fabric Controller inventory showing two spines and two leaf switches in the DC-KAZOO fabric, all in Normal mode and In-Sync](/blog/assets/nexus-dashboard-proxmox-inventory.png)
 
